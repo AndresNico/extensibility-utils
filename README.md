@@ -83,13 +83,11 @@ err := r.SetupWithManager(mgr, "velero-token-refresh")
 
 Utilities to resolve OCM (Open Component Model) components and resources from `Discovery` objects on a release channel umbrella component.
 
-A `fake.Resolver` (`pkg/discovery/fake`) is provided for testing consumers of the `Resolver` interface.
-
 #### Usage
 
 **1. Create a resolver**
 
-`NewResolver` takes a `Config` whose central field is the per-discovery `DiscoveryConfig` map. It configures how each `Discovery` object is laid out and how its components and resources are matched. Creating the resolver also fetches the base (umbrella) component and computes the OCI base path shared by all resolved resources. It fails if the base component cannot be found.
+`NewResolver` takes a `Config` whose central field is the per-discovery `DiscoveryConfig` map. It configures how each `Discovery` object is laid out and how its components and resources are matched.
 
 **2. Apply/Delete the Discovery objects**
 
@@ -107,7 +105,7 @@ Resolution happens in two stages: first a component is selected within the disco
 
 **Component matching**
 
-By default components are matched by `version` alone. If the version is not enough to identify a single component, pass `WithComponentLabel(value)` to `AccessURL` / `ListComponentVersions`. The `value` is then matched against a component label:
+By default components are matched by `version` alone. If the version is not enough to uniquely identify a single component, pass `WithComponentLabel(value)` to `AccessURL` / `ListComponentVersions`. The `value` is then matched against a component label:
 
 | Label key used | When |
 | --- | --- |
@@ -127,7 +125,7 @@ The `resourceIdentifier` you pass to `AccessURL` (e.g. `"image"`, `"helmChart"`)
 
 The map key is the identifier you will pass to `AccessURL`. It is only a lookup handle to find the applicable config and is *not* itself compared against anything on the resource. The chosen field then decides what the resource is actually matched against. This lets a caller-facing identifier differ from how the resource is named or typed in the component.
 
-For example, given this `DiscoveryConfig`:
+Example 1: `DiscoveryConfig` to lookup by a different resourceType or name:
 
 ```go
 apiv1alpha1.DiscoveryConfig{
@@ -135,19 +133,26 @@ apiv1alpha1.DiscoveryConfig{
         // AccessURL(ctx, discID, "image", version) matches the resource whose type == "ociImage"
         "image": {ResourceType: "ociImage"},
 
-        // AccessURL(ctx, discID, "chart", version) matches the resource whose name == "my-helm-chart"
-        "chart": {Name: "my-helm-chart"},
-
-        // AccessURL(ctx, discID, "operator", version) matches the resource carrying
-        // the label role=operator
-        "operator": {Label: &apiv1alpha1.LabelConfig{Key: "role", Value: "operator"}},
+        // AccessURL(ctx, discID, "helmChart", version) matches the resource whose name == "my-helm-chart"
+        "helmChart": {Name: "my-helm-chart"},
     },
 }
 ```
 
 - `AccessURL(ctx, discID, "image", version)` → first resource with `type == "ociImage"`.
-- `AccessURL(ctx, discID, "chart", version)` → first resource with `name == "my-helm-chart"`.
-- `AccessURL(ctx, discID, "operator", version)` → first resource with a label `role` whose value is `operator`.
+- `AccessURL(ctx, discID, "helmChart", version)` → first resource with `name == "my-helm-chart"`.
+
+Example 2: `DiscoveryConfig` to lookup by label or the default:
+
+```go
+apiv1alpha1.DiscoveryConfig{
+    ResourceConfig: map[string]apiv1alpha1.ResourceConfig{
+        // AccessURL(ctx, discID, "image", version) matches the resource carrying the label open-control-plane.io/name=my-image
+        "image": {Label: &apiv1alpha1.LabelConfig{Key: "open-control-plane.io/name", Value: "my-image"}},
+    },
+}
+```
+- `AccessURL(ctx, discID, "image", version)` → first resource with a label `open-control-plane.io/name` whose value is `my-image`.
 - `AccessURL(ctx, discID, "helmChart", version)` → no entry for `"helmChart"`, so it falls back to matching `type == "helmChart"`.
 
 Note that `name`, `resourceType`, and `label` are mutually exclusive per entry: the config is validated to carry exactly one of them, and an entry with a `label` missing its `key` or `value` is rejected.

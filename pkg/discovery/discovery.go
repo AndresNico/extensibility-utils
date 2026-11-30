@@ -144,7 +144,7 @@ func defaultComponentSelector(providerName string, componentType string) *ocmv1a
 	return &s
 }
 
-// NewResolver creates a Resolver by fetching the base component and computing its OCI base path.
+// NewResolver creates a Resolver.
 func NewResolver(cfg Config, c *clusters.Cluster) Resolver {
 	return &resolver{
 		cluster:               c,
@@ -299,7 +299,7 @@ func (r *resolver) Credentials(ctx context.Context) (*corev1.SecretReference, er
 }
 
 // ListComponentVersions returns the versions of the components available in a Discovery sorted oldest first.
-// By default every component in the discovery is considered. Pass WithComponent to restrict the result to a single component.
+// By default every component in the discovery is considered. Pass WithComponentLabel to restrict the result to components matching the label.
 func (r *resolver) ListComponentVersions(ctx context.Context, discID string, opts ...ResolveOption) ([]string, error) {
 	discConfig, ok := r.discoveryConfigs[discID]
 	if !ok {
@@ -376,7 +376,7 @@ func CompareVersions(a, b string) int {
 
 // AccessURL looks up a single resource from the components in the Discovery.
 // It selects the component by versions, ignoring any leading "v".
-// Pass WithComponent if the version is not enough to uniquely identify a component in the Discovery.
+// Pass WithComponentLabel if the version is not enough to uniquely identify a component in the Discovery.
 // By default the resourceIdentifier is matched against the type of the resource.
 // Use the Discoveries ResourceConfig entry to match another attribute.
 // It returns ErrComponentNotFound if no component matches and ErrResourceNotFound if the component has no matching resource.
