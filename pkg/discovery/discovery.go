@@ -67,7 +67,7 @@ type Resolver interface {
 	// Delete deletes the Discovery objects on the platform cluster and returns true if a requeue is needed.
 	Delete(ctx context.Context) (bool, error)
 	// Credentials returns a reference to the first docker-config secret found on the base components effective OCM config, or nil if none exists.
-	Credentials(ctx context.Context) (*corev1.LocalObjectReference, error)
+	Credentials(ctx context.Context) (*corev1.SecretReference, error)
 	// AccessURL fetches the Discovery for discID, finds the component matching version (optionally restricted via WithComponentLabel), then returns the first resource matching resourceIdentifier.
 	AccessURL(ctx context.Context, discID string, resourceIdentifier ResourceIdentifier, version string, opts ...ResolveOption) (string, error)
 	// ListComponentVersions returns the available component versions for discID (optionally restricted via WithComponentLabel) sorted oldest first.
@@ -264,7 +264,7 @@ func discoveryStatus(object client.Object) objectmanager.ManagedObjectStatus {
 }
 
 // Credentials fetches the effective OCM config on the base component and returns the first secret of type SecretTypeDockerConfigJson
-func (r *resolver) Credentials(ctx context.Context) (*corev1.LocalObjectReference, error) {
+func (r *resolver) Credentials(ctx context.Context) (*corev1.SecretReference, error) {
 	reader := r.cluster.Cluster().GetClient()
 	baseComponent, err := fetchBaseComponent(ctx, reader, r.baseComponentName, r.namespace)
 	if err != nil {
@@ -290,7 +290,7 @@ func (r *resolver) Credentials(ctx context.Context) (*corev1.LocalObjectReferenc
 			log.FromContext(ctx).WithValues("name", secret.Name, "namespace", secret.Namespace).V(1).Info("secret skipped as it is not type dockerconfigjson")
 			continue
 		}
-		return &corev1.LocalObjectReference{Name: config.Name}, nil
+		return &corev1.SecretReference{Name: config.Name, Namespace: ns}, nil
 	}
 	if len(fetchErrs) > 0 {
 		return nil, errors.Join(fetchErrs...)
