@@ -1,16 +1,26 @@
 package discovery
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"testing"
 
+	"github.com/openmcp-project/controller-utils/pkg/clusters"
+	"github.com/stretchr/testify/require"
+	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	k8sruntime "k8s.io/apimachinery/pkg/runtime"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	v2 "ocm.software/open-component-model/bindings/go/descriptor/v2"
 	ocmv1alpha1 "ocm.software/open-component-model/bindings/go/kubernetes/controller/api/v1alpha1"
 	ocmpath "ocm.software/open-component-model/bindings/go/oci/spec/repository/path"
 	ocirepov1 "ocm.software/open-component-model/bindings/go/oci/spec/repository/v1/oci"
 	"ocm.software/open-component-model/bindings/go/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	apiv1alpha1 "github.com/openmcp-project/extensibility-utils/pkg/discovery/api/v1alpha1"
 )
@@ -690,4 +700,339 @@ func TestOCIRepoFromComponent(t *testing.T) {
 			}
 		})
 	}
+}
+
+func withFakeReader(t *testing.T, cl client.Client) {
+	t.Helper()
+	reader := readerFromCluster
+	readerFromCluster = func(*clusters.Cluster) client.Client { return cl }
+	t.Cleanup(func() { readerFromCluster = reader })
+}
+
+func newFakeClient(t *testing.T, objs ...client.Object) client.Client {
+	t.Helper()
+	scheme := k8sruntime.NewScheme()
+	require.NoError(t, clientgoscheme.AddToScheme(scheme))
+	require.NoError(t, ocmv1alpha1.AddToScheme(scheme))
+	return fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(objs...).
+		WithStatusSubresource(&ocmv1alpha1.Discovery{}, &ocmv1alpha1.Component{}).
+		Build()
+}
+
+func newResolver(t *testing.T, cfg Config, objs ...client.Object) (Resolver, client.Client) {
+	t.Helper()
+	fakeClient := newFakeClient(t, objs...)
+	withFakeReader(t, fakeClient)
+	return NewResolver(cfg, clusters.NewTestClusterFromClient("platform", fakeClient)), fakeClient
+}
+
+func newBaseComponent(t *testing.T, name, namespace string, configs ...ocmv1alpha1.OCMConfiguration) *ocmv1alpha1.Component {
+	t.Helper()
+	repoSpec, err := json.Marshal(map[string]any{"type": "OCIRepository", "baseUrl": "ghcr.io/org"})
+	require.NoError(t, err)
+	return &ocmv1alpha1.Component{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+		Status: ocmv1alpha1.ComponentStatus{
+			Component:          ocmv1alpha1.ComponentInfo{RepositorySpec: &apiextensionsv1.JSON{Raw: repoSpec}},
+			EffectiveOCMConfig: configs,
+		},
+	}
+}
+
+func newDiscovery(t *testing.T, name, namespace string, descs ...v2.Descriptor) *ocmv1alpha1.Discovery {
+	t.Helper()
+	comps := make([]apiextensionsv1.JSON, 0, len(descs))
+	for _, d := range descs {
+		comps = append(comps, apiextensionsv1.JSON{Raw: mustDescriptorJSON(t, d)})
+	}
+	return &ocmv1alpha1.Discovery{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+		Status: ocmv1alpha1.DiscoveryStatus{
+			Components: comps,
+			Conditions: []metav1.Condition{{
+				Type:               "Ready",
+				Status:             metav1.ConditionTrue,
+				Reason:             "Ready",
+				LastTransitionTime: metav1.Now(),
+			}},
+		},
+	}
+}
+
+func descriptor(name, version string, labels []v2.Label, resources ...v2.Resource) v2.Descriptor {
+	return v2.Descriptor{
+		Component: v2.Component{
+			ComponentMeta: v2.ComponentMeta{ObjectMeta: v2.ObjectMeta{Name: name, Version: version, Labels: labels}},
+			Resources:     resources,
+		},
+	}
+}
+
+func TestResolverAccessURL(t *testing.T) {
+	const (
+		ns           = "ns"
+		sp           = "sp"
+		base         = "base"
+		imageURL     = "ghcr.io/org/img:v1.0.0"
+		labelKey     = "open-contro-plane.io/name"
+		labelVal     = "my-other-image"
+		componentKey = "components.open-control-plane.io/name"
+		componentVal = "my-component"
+	)
+	discName := discoveryObjectName(sp, "disc")
+
+	labelValue, _ := json.Marshal(labelVal)
+	componentLabel, _ := json.Marshal(componentVal)
+	desc := descriptor("ghcr.io/org/comp", "v1.0.0", []v2.Label{{Name: componentKey, Value: componentLabel}},
+		v2.Resource{
+			ElementMeta: v2.ElementMeta{ObjectMeta: v2.ObjectMeta{
+				Name:   "my-image",
+				Labels: []v2.Label{{Name: labelKey, Value: labelValue}},
+			}},
+			Type:   "image",
+			Access: mustRaw(t, imageURL),
+		},
+	)
+
+	cfg := func(dc apiv1alpha1.DiscoveryConfig) Config {
+		return Config{
+			ServiceProvider:  sp,
+			Namespace:        ns,
+			BaseComponent:    base,
+			DiscoveryConfigs: map[string]apiv1alpha1.DiscoveryConfig{"disc": dc},
+		}
+	}
+
+	tests := []struct {
+		name       string
+		cfg        Config
+		identifier ResourceIdentifier
+		version    string
+		opts       []ResolveOption
+		wantURL    string
+		wantErr    error
+	}{
+		{
+			name:       "resolves resource by type",
+			cfg:        cfg(apiv1alpha1.DiscoveryConfig{}),
+			identifier: TypeImage,
+			version:    "v1.0.0",
+			wantURL:    imageURL,
+		},
+		{
+			name:       "version without leading v still matches",
+			cfg:        cfg(apiv1alpha1.DiscoveryConfig{}),
+			identifier: TypeImage,
+			version:    "1.0.0",
+			wantURL:    imageURL,
+		},
+		{
+			name:       "unknown version returns ErrComponentNotFound",
+			cfg:        cfg(apiv1alpha1.DiscoveryConfig{}),
+			identifier: TypeImage,
+			version:    "v9.9.9",
+			wantErr:    ErrComponentNotFound,
+		},
+		{
+			name:       "no matching resource returns ErrResourceNotFound",
+			cfg:        cfg(apiv1alpha1.DiscoveryConfig{}),
+			identifier: TypeChart,
+			version:    "v1.0.0",
+			wantErr:    ErrResourceNotFound,
+		},
+		{
+			name:       "resource config overrides matching to name",
+			cfg:        cfg(apiv1alpha1.DiscoveryConfig{ResourceConfig: map[string]apiv1alpha1.ResourceConfig{"image": {Name: "my-image"}}}),
+			identifier: TypeImage,
+			version:    "v1.0.0",
+			wantURL:    imageURL,
+		},
+		{
+			name:       "resource config matches by label",
+			cfg:        cfg(apiv1alpha1.DiscoveryConfig{ResourceConfig: map[string]apiv1alpha1.ResourceConfig{"image": {Label: &apiv1alpha1.LabelConfig{Key: labelKey, Value: labelVal}}}}),
+			identifier: TypeImage,
+			version:    "v1.0.0",
+			wantURL:    imageURL,
+		},
+		{
+			name:       "matches component by overridden label key",
+			cfg:        cfg(apiv1alpha1.DiscoveryConfig{ComponentMatchLabelKey: componentKey}),
+			identifier: TypeImage,
+			version:    "v1.0.0",
+			opts:       []ResolveOption{WithComponentLabel(componentVal)},
+			wantURL:    imageURL,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r, _ := newResolver(t, tc.cfg, newBaseComponent(t, base, ns), newDiscovery(t, discName, ns, desc))
+
+			url, err := r.AccessURL(context.Background(), "disc", tc.identifier, tc.version, tc.opts...)
+
+			if tc.wantErr != nil {
+				require.ErrorIs(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.wantURL, url)
+		})
+	}
+}
+
+func TestResolverListComponentVersions(t *testing.T) {
+	const (
+		ns = "ns"
+		sp = "sp"
+	)
+	discName := discoveryObjectName(sp, "disc")
+	labelKey := defaultComponentLabel(sp)
+
+	labelled := func(value string) []v2.Label {
+		v, err := json.Marshal(value)
+		require.NoError(t, err)
+		return []v2.Label{{Name: labelKey, Value: v}}
+	}
+
+	cfg := Config{
+		ServiceProvider:  sp,
+		Namespace:        ns,
+		DiscoveryConfigs: map[string]apiv1alpha1.DiscoveryConfig{"disc": {}},
+	}
+
+	tests := []struct {
+		name  string
+		descs []v2.Descriptor
+		opts  []ResolveOption
+		want  []string
+	}{
+		{
+			name: "sorted oldest first across components",
+			descs: []v2.Descriptor{
+				descriptor("comp-a", "v2.0.0", nil),
+				descriptor("comp-a", "v1.0.0", nil),
+			},
+			want: []string{"v1.0.0", "v2.0.0"},
+		},
+		{
+			name: "label filter restricts to matching components",
+			descs: []v2.Descriptor{
+				descriptor("comp-a", "v1.0.0", labelled("comp-a")),
+				descriptor("comp-b", "v2.0.0", labelled("comp-b")),
+			},
+			opts: []ResolveOption{WithComponentLabel("comp-a")},
+			want: []string{"v1.0.0"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r, _ := newResolver(t, cfg, newDiscovery(t, discName, ns, tc.descs...))
+			got, err := r.ListComponentVersions(context.Background(), "disc", tc.opts...)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestResolverCredentials(t *testing.T) {
+	const (
+		ns   = "ns"
+		sp   = "sp"
+		base = "base"
+	)
+	cfg := Config{ServiceProvider: sp, Namespace: ns, BaseComponent: base}
+
+	secretConfig := func(name, namespace string) ocmv1alpha1.OCMConfiguration {
+		return ocmv1alpha1.OCMConfiguration{
+			NamespacedObjectKindReference: ocmv1alpha1.NamespacedObjectKindReference{Kind: "Secret", Name: name, Namespace: namespace},
+		}
+	}
+	dockerSecret := func(name, namespace string) *corev1.Secret {
+		return &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+			Type:       corev1.SecretTypeDockerConfigJson,
+		}
+	}
+
+	tests := []struct {
+		name          string
+		base          *ocmv1alpha1.Component
+		secret        *corev1.Secret
+		wantNil       bool
+		wantName      string
+		wantNamespace string
+	}{
+		{
+			name:          "secret in base namespace resolves to that namespace",
+			base:          newBaseComponent(t, base, ns, secretConfig("creds", "")),
+			secret:        dockerSecret("creds", ns),
+			wantName:      "creds",
+			wantNamespace: ns,
+		},
+		{
+			name:          "secret in another namespace keeps that namespace",
+			base:          newBaseComponent(t, base, ns, secretConfig("creds", "other")),
+			secret:        dockerSecret("creds", "other"),
+			wantName:      "creds",
+			wantNamespace: "other",
+		},
+		{
+			name:    "no docker-config secret returns nil",
+			base:    newBaseComponent(t, base, ns),
+			wantNil: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			objs := []client.Object{tc.base}
+			if tc.secret != nil {
+				objs = append(objs, tc.secret)
+			}
+			r, _ := newResolver(t, cfg, objs...)
+
+			ref, err := r.Credentials(context.Background())
+			require.NoError(t, err)
+			if tc.wantNil {
+				require.Nil(t, ref)
+				return
+			}
+			require.NotNil(t, ref)
+			require.Equal(t, tc.wantName, ref.Name)
+			require.Equal(t, tc.wantNamespace, ref.Namespace)
+		})
+	}
+}
+
+func TestResolverApplyDelete(t *testing.T) {
+	const (
+		ns   = "ns"
+		sp   = "sp"
+		base = "base"
+	)
+	discName := discoveryObjectName(sp, "disc")
+	cfg := Config{
+		ServiceProvider:  sp,
+		Namespace:        ns,
+		BaseComponent:    base,
+		DiscoveryConfigs: map[string]apiv1alpha1.DiscoveryConfig{"disc": {}},
+	}
+
+	r, fakeClient := newResolver(t, cfg, newBaseComponent(t, base, ns))
+	ctx := context.Background()
+	key := client.ObjectKey{Name: discName, Namespace: ns}
+
+	if _, err := r.Apply(ctx); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	require.NoError(t, fakeClient.Get(ctx, key, &ocmv1alpha1.Discovery{}), "discovery should exist after Apply")
+
+	if _, err := r.Delete(ctx); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	err := fakeClient.Get(ctx, key, &ocmv1alpha1.Discovery{})
+	require.True(t, apierrors.IsNotFound(err), "discovery should be gone after Delete, got %v", err)
 }

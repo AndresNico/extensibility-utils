@@ -52,6 +52,12 @@ var (
 	ErrResourceNotFound  = errors.New("resource not found")
 )
 
+// readerFromCluster returns the client used for read operations.
+// It is a package variable so tests can substitute a fake client.
+var readerFromCluster = func(c *clusters.Cluster) client.Client {
+	return c.Cluster().GetClient()
+}
+
 // ResourceIdentifier identifies the kind of resource which should be resolved from a component.
 type ResourceIdentifier string
 
@@ -170,7 +176,7 @@ func fetchBaseComponent(ctx context.Context, reader client.Reader, name string, 
 
 // Apply builds the Discovery objects and creates/updates them on the platform cluster. It returns true when a requeue is needed.
 func (r *resolver) Apply(ctx context.Context) (bool, error) {
-	baseComponent, err := fetchBaseComponent(ctx, r.cluster.Cluster().GetClient(), r.baseComponentName, r.namespace)
+	baseComponent, err := fetchBaseComponent(ctx, readerFromCluster(r.cluster), r.baseComponentName, r.namespace)
 	if err != nil {
 		return false, fmt.Errorf("failed to fetch base component: %w", err)
 	}
@@ -187,7 +193,7 @@ func (r *resolver) Apply(ctx context.Context) (bool, error) {
 
 // Delete builds the Discovery objects and deletes them on the platform cluster. It returns true when a requeue is needed.
 func (r *resolver) Delete(ctx context.Context) (bool, error) {
-	baseComponent, err := fetchBaseComponent(ctx, r.cluster.Cluster().GetClient(), r.baseComponentName, r.namespace)
+	baseComponent, err := fetchBaseComponent(ctx, readerFromCluster(r.cluster), r.baseComponentName, r.namespace)
 	if err != nil {
 		return false, fmt.Errorf("failed to fetch base component: %w", err)
 	}
@@ -265,7 +271,7 @@ func discoveryStatus(object client.Object) objectmanager.ManagedObjectStatus {
 
 // Credentials fetches the effective OCM config on the base component and returns the first secret of type SecretTypeDockerConfigJson
 func (r *resolver) Credentials(ctx context.Context) (*corev1.SecretReference, error) {
-	reader := r.cluster.Cluster().GetClient()
+	reader := readerFromCluster(r.cluster)
 	baseComponent, err := fetchBaseComponent(ctx, reader, r.baseComponentName, r.namespace)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch base component: %w", err)
@@ -385,7 +391,7 @@ func (r *resolver) AccessURL(ctx context.Context, discID string, resourceIdentif
 	if !ok {
 		return "", fmt.Errorf("failed to find discovery id %q", discID)
 	}
-	baseComponent, err := fetchBaseComponent(ctx, r.cluster.Cluster().GetClient(), r.baseComponentName, r.namespace)
+	baseComponent, err := fetchBaseComponent(ctx, readerFromCluster(r.cluster), r.baseComponentName, r.namespace)
 	if err != nil {
 		return "", fmt.Errorf("failed to fetch base component: %w", err)
 	}
@@ -482,7 +488,7 @@ func computeBasePath(baseComponent ocmv1alpha1.Component) (string, error) {
 
 func (r *resolver) fetchDiscovery(ctx context.Context, id string) (ocmv1alpha1.Discovery, error) {
 	discovery := ocmv1alpha1.Discovery{}
-	reader := r.cluster.Cluster().GetClient()
+	reader := readerFromCluster(r.cluster)
 	err := reader.Get(ctx, client.ObjectKey{Namespace: r.namespace, Name: discoveryObjectName(r.serviceProvider, id)}, &discovery)
 	if apierrors.IsNotFound(err) {
 		return ocmv1alpha1.Discovery{}, fmt.Errorf("discovery %q was not found", id)
