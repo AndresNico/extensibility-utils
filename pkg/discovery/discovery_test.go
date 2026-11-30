@@ -702,6 +702,15 @@ func TestOCIRepoFromComponent(t *testing.T) {
 	}
 }
 
+const (
+	ns              = "ns"
+	serviceProvider = "provider"
+	baseCompName    = "base"
+	discID          = "disc"
+)
+
+var discName = discoveryObjectName(serviceProvider, discID)
+
 func withFakeReader(t *testing.T, cl client.Client) {
 	t.Helper()
 	reader := readerFromCluster
@@ -728,12 +737,12 @@ func newResolver(t *testing.T, cfg Config, objs ...client.Object) (Resolver, cli
 	return NewResolver(cfg, clusters.NewTestClusterFromClient("platform", fakeClient)), fakeClient
 }
 
-func newBaseComponent(t *testing.T, name, namespace string, configs ...ocmv1alpha1.OCMConfiguration) *ocmv1alpha1.Component {
+func newBaseComponent(t *testing.T, configs ...ocmv1alpha1.OCMConfiguration) *ocmv1alpha1.Component {
 	t.Helper()
 	repoSpec, err := json.Marshal(map[string]any{"type": "OCIRepository", "baseUrl": "ghcr.io/org"})
 	require.NoError(t, err)
 	return &ocmv1alpha1.Component{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+		ObjectMeta: metav1.ObjectMeta{Name: baseCompName, Namespace: ns},
 		Status: ocmv1alpha1.ComponentStatus{
 			Component:          ocmv1alpha1.ComponentInfo{RepositorySpec: &apiextensionsv1.JSON{Raw: repoSpec}},
 			EffectiveOCMConfig: configs,
@@ -741,14 +750,14 @@ func newBaseComponent(t *testing.T, name, namespace string, configs ...ocmv1alph
 	}
 }
 
-func newDiscovery(t *testing.T, name, namespace string, descs ...v2.Descriptor) *ocmv1alpha1.Discovery {
+func newDiscovery(t *testing.T, descs ...v2.Descriptor) *ocmv1alpha1.Discovery {
 	t.Helper()
 	comps := make([]apiextensionsv1.JSON, 0, len(descs))
 	for _, d := range descs {
 		comps = append(comps, apiextensionsv1.JSON{Raw: mustDescriptorJSON(t, d)})
 	}
 	return &ocmv1alpha1.Discovery{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+		ObjectMeta: metav1.ObjectMeta{Name: discName, Namespace: ns},
 		Status: ocmv1alpha1.DiscoveryStatus{
 			Components: comps,
 			Conditions: []metav1.Condition{{
@@ -769,15 +778,6 @@ func descriptor(name, version string, labels []v2.Label, resources ...v2.Resourc
 		},
 	}
 }
-
-const (
-	namespace       = "ns"
-	serviceProvider = "provider"
-	baseComponent   = "base"
-	discID          = "disc"
-)
-
-var discName = discoveryObjectName(serviceProvider, discID)
 
 func TestResolverAccessURL(t *testing.T) {
 	const (
@@ -832,8 +832,8 @@ func TestResolverAccessURL(t *testing.T) {
 	cfg := func(dc apiv1alpha1.DiscoveryConfig) Config {
 		return Config{
 			ServiceProvider:  serviceProvider,
-			Namespace:        namespace,
-			BaseComponent:    baseComponent,
+			Namespace:        ns,
+			BaseComponent:    baseCompName,
 			DiscoveryConfigs: map[string]apiv1alpha1.DiscoveryConfig{discID: dc},
 		}
 	}
@@ -916,7 +916,7 @@ func TestResolverAccessURL(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			r, _ := newResolver(t, tc.cfg, newBaseComponent(t, baseComponent, namespace), newDiscovery(t, discName, namespace, descA, descB, descA2))
+			r, _ := newResolver(t, tc.cfg, newBaseComponent(t), newDiscovery(t, descA, descB, descA2))
 
 			url, err := r.AccessURL(context.Background(), discID, tc.identifier, tc.version, tc.opts...)
 
@@ -941,7 +941,7 @@ func TestResolverListComponentVersions(t *testing.T) {
 
 	cfg := Config{
 		ServiceProvider:  serviceProvider,
-		Namespace:        namespace,
+		Namespace:        ns,
 		DiscoveryConfigs: map[string]apiv1alpha1.DiscoveryConfig{discID: {}},
 	}
 
@@ -972,7 +972,7 @@ func TestResolverListComponentVersions(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			r, _ := newResolver(t, cfg, newDiscovery(t, discName, namespace, tc.descs...))
+			r, _ := newResolver(t, cfg, newDiscovery(t, tc.descs...))
 			got, err := r.ListComponentVersions(context.Background(), discID, tc.opts...)
 			require.NoError(t, err)
 			require.Equal(t, tc.want, got)
@@ -981,7 +981,7 @@ func TestResolverListComponentVersions(t *testing.T) {
 }
 
 func TestResolverCredentials(t *testing.T) {
-	cfg := Config{ServiceProvider: serviceProvider, Namespace: namespace, BaseComponent: baseComponent}
+	cfg := Config{ServiceProvider: serviceProvider, Namespace: ns, BaseComponent: baseCompName}
 
 	secretConfig := func(name, namespace string) ocmv1alpha1.OCMConfiguration {
 		return ocmv1alpha1.OCMConfiguration{
@@ -1005,21 +1005,21 @@ func TestResolverCredentials(t *testing.T) {
 	}{
 		{
 			name:          "secret in base namespace resolves to that namespace",
-			base:          newBaseComponent(t, baseComponent, namespace, secretConfig("creds", "")),
-			secret:        dockerSecret("creds", namespace),
+			base:          newBaseComponent(t, secretConfig("creds", "")),
+			secret:        dockerSecret("creds", ns),
 			wantName:      "creds",
-			wantNamespace: namespace,
+			wantNamespace: ns,
 		},
 		{
 			name:          "secret in another namespace keeps that namespace",
-			base:          newBaseComponent(t, baseComponent, namespace, secretConfig("creds", "other")),
+			base:          newBaseComponent(t, secretConfig("creds", "other")),
 			secret:        dockerSecret("creds", "other"),
 			wantName:      "creds",
 			wantNamespace: "other",
 		},
 		{
 			name:    "no docker-config secret returns nil",
-			base:    newBaseComponent(t, baseComponent, namespace),
+			base:    newBaseComponent(t),
 			wantNil: true,
 		},
 	}
@@ -1048,14 +1048,14 @@ func TestResolverCredentials(t *testing.T) {
 func TestResolverApplyDelete(t *testing.T) {
 	cfg := Config{
 		ServiceProvider:  serviceProvider,
-		Namespace:        namespace,
-		BaseComponent:    baseComponent,
+		Namespace:        ns,
+		BaseComponent:    baseCompName,
 		DiscoveryConfigs: map[string]apiv1alpha1.DiscoveryConfig{discID: {}},
 	}
 
-	r, fakeClient := newResolver(t, cfg, newBaseComponent(t, baseComponent, namespace))
+	r, fakeClient := newResolver(t, cfg, newBaseComponent(t))
 	ctx := context.Background()
-	key := client.ObjectKey{Name: discName, Namespace: namespace}
+	key := client.ObjectKey{Name: discName, Namespace: ns}
 
 	if _, err := r.Apply(ctx); err != nil {
 		t.Fatalf("Apply: %v", err)
