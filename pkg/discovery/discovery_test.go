@@ -589,7 +589,7 @@ func TestComponentMatchFunc(t *testing.T) {
 			name:       "custom label key matches component",
 			discConfig: apiv1alpha1.DiscoveryConfig{ComponentMatchLabelKey: "open-control-plane.io/name"},
 			component:  "provider-btp",
-			target:     labelled("custom.io/name", "provider-btp"),
+			target:     labelled("open-control-plane.io/name", "provider-btp"),
 			wantMatch:  true,
 		},
 		{
