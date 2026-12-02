@@ -711,30 +711,18 @@ const (
 
 var discName = discoveryObjectName(serviceProvider, discID)
 
-func withFakeReader(t *testing.T, cl client.Client) {
-	t.Helper()
-	reader := readerFromCluster
-	readerFromCluster = func(*clusters.Cluster) client.Client { return cl }
-	t.Cleanup(func() { readerFromCluster = reader })
-}
-
-func newFakeClient(t *testing.T, objs ...client.Object) client.Client {
+func newResolver(t *testing.T, cfg Config, objs ...client.Object) (Resolver, client.Client) {
 	t.Helper()
 	scheme := k8sruntime.NewScheme()
 	require.NoError(t, clientgoscheme.AddToScheme(scheme))
 	require.NoError(t, ocmv1alpha1.AddToScheme(scheme))
-	return fake.NewClientBuilder().
+	fakeClient := fake.NewClientBuilder().
 		WithScheme(scheme).
 		WithObjects(objs...).
 		WithStatusSubresource(&ocmv1alpha1.Discovery{}, &ocmv1alpha1.Component{}).
 		Build()
-}
-
-func newResolver(t *testing.T, cfg Config, objs ...client.Object) (Resolver, client.Client) {
-	t.Helper()
-	fakeClient := newFakeClient(t, objs...)
-	withFakeReader(t, fakeClient)
-	return NewResolver(cfg, clusters.NewTestClusterFromClient("platform", fakeClient)), fakeClient
+	platformCluster := clusters.NewTestClusterFromClient("platform", fakeClient)
+	return NewResolver(cfg, platformCluster), fakeClient
 }
 
 func newBaseComponent(t *testing.T, configs ...ocmv1alpha1.OCMConfiguration) *ocmv1alpha1.Component {
