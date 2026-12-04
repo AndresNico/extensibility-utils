@@ -294,11 +294,12 @@ func (r *resolver) Credentials(ctx context.Context) (*corev1.SecretReference, er
 		secret := corev1.Secret{}
 		err := reader.Get(ctx, client.ObjectKey{Name: config.Name, Namespace: ns}, &secret)
 		if err != nil {
+			log.FromContext(ctx).WithValues("secertName", secret.Name, "secretNamespace", secret.Namespace).V(1).Info("failed to fetch secret")
 			fetchErrs = append(fetchErrs, fmt.Errorf("failed to fetch secret %s/%s: %w", ns, config.Name, err))
 			continue
 		}
 		if secret.Type != corev1.SecretTypeDockerConfigJson {
-			log.FromContext(ctx).WithValues("name", secret.Name, "namespace", secret.Namespace).V(1).Info("secret skipped as it is not type dockerconfigjson")
+			log.FromContext(ctx).WithValues("secertName", secret.Name, "secretNamespace", secret.Namespace).V(1).Info("secret skipped as it is not type dockerconfigjson")
 			continue
 		}
 		return &corev1.SecretReference{Name: config.Name, Namespace: ns}, nil
