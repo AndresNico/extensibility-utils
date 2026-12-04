@@ -40,7 +40,7 @@ type SelectorConfig struct {
 	// +kubebuilder:validation:Optional
 	ComponentSelector *ocmv1alpha1.Selector `json:"componentSelector,omitempty"`
 	// ResourceSelector selects which resources within those components the Discovery includes.
-	// Unlike ComponentSelector it has no default meaning all resources are included.
+	// Unlike ComponentSelector, it has no default, meaning all resources are included.
 	// +kubebuilder:validation:Optional
 	ResourceSelector *ocmv1alpha1.Selector `json:"resourceSelector,omitempty"`
 }
@@ -49,7 +49,7 @@ type SelectorConfig struct {
 // It controls how components and resources are selected and matched during resolution.
 type DiscoveryConfig struct {
 	// SelectorConfig overrides the selectors used when creating the Discovery.
-	// They determine which components will be selected from the component graph.
+	// They selector determine which components will be pulled into the Discovery.
 	// +kubebuilder:validation:Optional
 	SelectorConfig *SelectorConfig `json:"selectorConfig,omitempty"`
 	// ComponentMatchLabelKey is the label key used to match a component by the value passed via WithComponentMatchLabelValue.

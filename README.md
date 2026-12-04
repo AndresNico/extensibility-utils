@@ -138,7 +138,7 @@ The `resourceIdentifier` you pass to `AccessURL` (e.g. `"image"`, `"helmChart"`)
 
 The map key is the identifier you will pass to `AccessURL`. It is only a lookup handle to find the applicable config and is **not** itself compared against anything on the resource. The chosen field then decides what the resource is actually matched against. This lets a caller-facing identifier differ from how the resource is named or typed in the component.
 
-Example 1: `DiscoveryConfig` to lookup by a different resourceType or name:
+Example 1: `DiscoveryConfig` to look up by a different resourceType or name:
 
 ```go
 apiv1alpha1.DiscoveryConfig{
@@ -155,7 +155,7 @@ apiv1alpha1.DiscoveryConfig{
 - `AccessURL(ctx, discID, "image", version)` → first resource with `type == "ociImage"`.
 - `AccessURL(ctx, discID, "helmChart", version)` → first resource with `name == "my-helm-chart"`.
 
-Example 2: `DiscoveryConfig` to lookup by label or the default:
+Example 2: `DiscoveryConfig` to look up by label or the default:
 
 ```go
 apiv1alpha1.DiscoveryConfig{

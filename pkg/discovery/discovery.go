@@ -66,7 +66,7 @@ type Resolver interface {
 	Apply(ctx context.Context) (bool, error)
 	// Delete deletes the Discovery objects on the platform cluster and returns true if a requeue is needed.
 	Delete(ctx context.Context) (bool, error)
-	// Credentials returns a reference to the first docker-config secret found on the base components effective OCM config, or nil if none exists.
+	// Credentials returns a reference to the first docker-config secret found in the base component's effective OCM config, or nil if none exists.
 	Credentials(ctx context.Context) (*corev1.SecretReference, error)
 	// AccessURL fetches the Discovery for discID, finds the component matching version (optionally restricted via WithComponentMatchLabelValue), then returns the first resource matching resourceIdentifier.
 	AccessURL(ctx context.Context, discID string, resourceIdentifier ResourceIdentifier, version string, opts ...ResolveOption) (string, error)
@@ -297,12 +297,12 @@ func (r *resolver) Credentials(ctx context.Context) (*corev1.SecretReference, er
 		secret := corev1.Secret{}
 		err := reader.Get(ctx, client.ObjectKey{Name: config.Name, Namespace: ns}, &secret)
 		if err != nil {
-			log.FromContext(ctx).WithValues("secertName", secret.Name, "secretNamespace", secret.Namespace).V(1).Info("failed to fetch secret")
+			log.FromContext(ctx).WithValues("secretName", secret.Name, "secretNamespace", secret.Namespace).V(1).Info("failed to fetch secret")
 			fetchErrs = append(fetchErrs, fmt.Errorf("failed to fetch secret %s/%s: %w", ns, config.Name, err))
 			continue
 		}
 		if secret.Type != corev1.SecretTypeDockerConfigJson {
-			log.FromContext(ctx).WithValues("secertName", secret.Name, "secretNamespace", secret.Namespace).V(1).Info("secret skipped as it is not type dockerconfigjson")
+			log.FromContext(ctx).WithValues("secretName", secret.Name, "secretNamespace", secret.Namespace).V(1).Info("secret skipped as it is not type dockerconfigjson")
 			continue
 		}
 		return &corev1.SecretReference{Name: config.Name, Namespace: ns}, nil
@@ -349,7 +349,7 @@ func (r *resolver) componentMatchFunc(discConfig discoveryconfig.DiscoveryConfig
 	}
 	raw, err := json.Marshal(o.ComponentMatchLabelValue)
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal component: %w", err)
+		return nil, fmt.Errorf("failed to marshal component match label value: %w", err)
 	}
 	key := defaultComponentLabel(r.serviceProvider)
 	if discConfig.ComponentMatchLabelKey != "" {
@@ -390,10 +390,10 @@ func CompareVersions(a, b string) int {
 }
 
 // AccessURL looks up a single resource from the components in the Discovery.
-// It selects the component by versions, ignoring any leading "v".
+// It selects the component by version ignoring any leading "v".
 // Pass WithComponentMatchLabelValue if the version is not enough to uniquely identify a component in the Discovery.
 // By default the resourceIdentifier is matched against the type of the resource.
-// Use the Discoveries ResourceConfig entry to match another attribute.
+// Use the Discovery's ResourceConfig entry to match another attribute.
 // It returns ErrComponentNotFound if no component matches and ErrResourceNotFound if the component has no matching resource.
 func (r *resolver) AccessURL(ctx context.Context, discID string, resourceIdentifier ResourceIdentifier, version string, opts ...ResolveOption) (string, error) {
 	discConfig, ok := r.discoveryConfigs[discID]
