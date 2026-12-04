@@ -613,7 +613,7 @@ func TestComponentMatchFunc(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			cmf, err := r.componentMatchFunc(tc.discConfig, ResolveOptions{ComponentLabel: tc.component})
+			cmf, err := r.componentMatchFunc(tc.discConfig, ResolveOptions{ComponentMatchLabelValue: tc.component})
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -884,7 +884,7 @@ func TestResolverAccessURL(t *testing.T) {
 			cfg:        cfg(discoveryconfig.DiscoveryConfig{ComponentMatchLabelKey: componentKey}),
 			identifier: TypeImage,
 			version:    "v1.0.0",
-			opts:       []ResolveOption{WithComponentLabel(componentVal)},
+			opts:       []ResolveOption{WithComponentMatchLabelValue(componentVal)},
 			wantURL:    imageURL,
 		},
 		{
@@ -899,7 +899,7 @@ func TestResolverAccessURL(t *testing.T) {
 			cfg:        cfg(discoveryconfig.DiscoveryConfig{ComponentMatchLabelKey: componentKey}),
 			identifier: TypeChart,
 			version:    "v1.0.0",
-			opts:       []ResolveOption{WithComponentLabel("other-component")},
+			opts:       []ResolveOption{WithComponentMatchLabelValue("other-component")},
 			wantErr:    ErrResourceNotFound,
 		},
 	}
@@ -932,6 +932,7 @@ func TestResolverListComponentVersions(t *testing.T) {
 	cfg := Config{
 		ServiceProvider:  serviceProvider,
 		Namespace:        ns,
+		BaseComponent:    baseCompName,
 		DiscoveryConfigs: map[string]discoveryconfig.DiscoveryConfig{discID: {}},
 	}
 
@@ -955,7 +956,7 @@ func TestResolverListComponentVersions(t *testing.T) {
 				descriptor("comp-a", "v1.0.0", labelled("comp-a")),
 				descriptor("comp-b", "v2.0.0", labelled("comp-b")),
 			},
-			opts: []ResolveOption{WithComponentLabel("comp-a")},
+			opts: []ResolveOption{WithComponentMatchLabelValue("comp-a")},
 			want: []string{"v1.0.0"},
 		},
 	}
