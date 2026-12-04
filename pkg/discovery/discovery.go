@@ -145,15 +145,31 @@ func defaultComponentSelector(providerName string, componentType string) *ocmv1a
 }
 
 // NewResolver creates a Resolver.
-func NewResolver(cfg Config, c *clusters.Cluster) Resolver {
-	return &resolver{
-		cluster:               c,
-		serviceProvider:       cfg.ServiceProvider,
-		namespace:             cfg.Namespace,
-		discoveryConfigs:      cfg.DiscoveryConfigs,
-		baseComponentName:     cfg.BaseComponent,
-		defaultComponentLabel: defaultComponentLabel(cfg.ServiceProvider),
+func NewResolver(cfg Config, c *clusters.Cluster) (Resolver, error) {
+	err := validateResolver(cfg, c)
+	if err != nil {
+		return nil, err
 	}
+	return &resolver{
+		cluster:           c,
+		serviceProvider:   cfg.ServiceProvider,
+		namespace:         cfg.Namespace,
+		discoveryConfigs:  cfg.DiscoveryConfigs,
+		baseComponentName: cfg.BaseComponent,
+	}, nil
+}
+
+func validateResolver(cfg Config, c *clusters.Cluster) error {
+	if cfg.Namespace == "" {
+		return fmt.Errorf("Namespace can not be empty")
+	}
+	if cfg.BaseComponent == "" {
+		return fmt.Errorf("BaseComponent can not be empty")
+	}
+	if c == nil {
+		return fmt.Errorf("cluster can not be nil")
+	}
+	return nil
 }
 
 func fetchBaseComponent(ctx context.Context, reader client.Reader, name string, namespace string) (ocmv1alpha1.Component, error) {
