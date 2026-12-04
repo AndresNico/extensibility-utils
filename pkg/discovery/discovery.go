@@ -27,7 +27,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	apiv1alpha1 "github.com/openmcp-project/extensibility-utils/pkg/discovery/api/v1alpha1"
+	discoveryconfig "github.com/openmcp-project/extensibility-utils/pkg/discovery/config"
 	"github.com/openmcp-project/extensibility-utils/pkg/objectmanager"
 )
 
@@ -103,7 +103,7 @@ type resolver struct {
 	cluster           *clusters.Cluster
 	serviceProvider   string
 	namespace         string
-	discoveryConfigs  map[string]apiv1alpha1.DiscoveryConfig
+	discoveryConfigs  map[string]discoveryconfig.DiscoveryConfig
 	baseComponentName string
 }
 
@@ -112,7 +112,7 @@ type Config struct {
 	ServiceProvider  string
 	Namespace        string
 	BaseComponent    string
-	DiscoveryConfigs map[string]apiv1alpha1.DiscoveryConfig
+	DiscoveryConfigs map[string]discoveryconfig.DiscoveryConfig
 }
 
 // Component is a parsed OCM component descriptor entry with its name, version, resources, and labels.
@@ -213,7 +213,7 @@ func (r *resolver) Delete(ctx context.Context) (bool, error) {
 	return rr.Requeue, nil
 }
 
-func manageDiscoveries(discoveryConfigs map[string]apiv1alpha1.DiscoveryConfig, namespace string, cluster objectmanager.Cluster, serviceProvider string, baseComponent string) {
+func manageDiscoveries(discoveryConfigs map[string]discoveryconfig.DiscoveryConfig, namespace string, cluster objectmanager.Cluster, serviceProvider string, baseComponent string) {
 	for discId, discConfig := range discoveryConfigs {
 		dcs := defaultComponentSelector(serviceProvider, discId)
 		var rs *ocmv1alpha1.Selector
@@ -340,7 +340,7 @@ func (r *resolver) ListComponentVersions(ctx context.Context, discID string, opt
 	return availableVersions, nil
 }
 
-func (r *resolver) componentMatchFunc(discConfig apiv1alpha1.DiscoveryConfig, o ResolveOptions) (componentMatchFunc, error) {
+func (r *resolver) componentMatchFunc(discConfig discoveryconfig.DiscoveryConfig, o ResolveOptions) (componentMatchFunc, error) {
 	if o.ComponentLabel == "" {
 		return nil, nil
 	}
@@ -421,7 +421,7 @@ func (r *resolver) AccessURL(ctx context.Context, discID string, resourceIdentif
 	if !ok {
 		return "", fmt.Errorf("failed to find component for version %q: %w", version, ErrComponentNotFound)
 	}
-	var rcPtr *apiv1alpha1.ResourceConfig
+	var rcPtr *discoveryconfig.ResourceConfig
 	rc, ok := discConfig.ResourceConfig[string(resourceIdentifier)]
 	if ok {
 		rcPtr = &rc
@@ -437,7 +437,7 @@ func (r *resolver) AccessURL(ctx context.Context, discID string, resourceIdentif
 	return resource.AccessURL, nil
 }
 
-func determineResourceMatchFunc(cfg *apiv1alpha1.ResourceConfig, resourceIdentifier string) (resourceMatchFunc, error) {
+func determineResourceMatchFunc(cfg *discoveryconfig.ResourceConfig, resourceIdentifier string) (resourceMatchFunc, error) {
 	switch {
 	case cfg == nil:
 		return resourceByType(resourceIdentifier), nil
