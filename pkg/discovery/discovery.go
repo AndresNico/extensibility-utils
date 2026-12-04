@@ -202,12 +202,8 @@ func (r *resolver) Apply(ctx context.Context) (bool, error) {
 
 // Delete builds the Discovery objects and deletes them on the platform cluster. It returns true when a requeue is needed.
 func (r *resolver) Delete(ctx context.Context) (bool, error) {
-	baseComponent, err := fetchBaseComponent(ctx, r.cluster.Cluster().GetClient(), r.baseComponentName, r.namespace)
-	if err != nil {
-		return false, fmt.Errorf("failed to fetch base component: %w", err)
-	}
 	platformCluster := objectmanager.NewCluster(r.cluster, r.namespace, objectmanager.PlatformCluster)
-	manageDiscoveries(r.discoveryConfigs, r.namespace, platformCluster, r.serviceProvider, baseComponent.Name)
+	manageDiscoveries(r.discoveryConfigs, r.namespace, platformCluster, r.serviceProvider, r.baseComponentName)
 	mgr := objectmanager.NewManager(r.serviceProvider)
 	mgr.AddCluster(platformCluster)
 	rr, err := mgr.Delete(ctx)
