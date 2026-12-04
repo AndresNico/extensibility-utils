@@ -68,16 +68,18 @@ type Resolver interface {
 	Delete(ctx context.Context) (bool, error)
 	// Credentials returns a reference to the first docker-config secret found on the base components effective OCM config, or nil if none exists.
 	Credentials(ctx context.Context) (*corev1.SecretReference, error)
-	// AccessURL fetches the Discovery for discID, finds the component matching version (optionally restricted via WithComponentLabel), then returns the first resource matching resourceIdentifier.
+	// AccessURL fetches the Discovery for discID, finds the component matching version (optionally restricted via WithComponentMatchLabelValue), then returns the first resource matching resourceIdentifier.
 	AccessURL(ctx context.Context, discID string, resourceIdentifier ResourceIdentifier, version string, opts ...ResolveOption) (string, error)
-	// ListComponentVersions returns the available component versions for discID (optionally restricted via WithComponentLabel) sorted oldest first.
+	// ListComponentVersions returns the available component versions for discID (optionally restricted via WithComponentMatchLabelValue) sorted oldest first.
 	ListComponentVersions(ctx context.Context, discID string, opts ...ResolveOption) ([]string, error)
 }
 
 // ResolveOptions holds the resolved optional parameters for Resolver operations.
 type ResolveOptions struct {
-	// ComponentLabel, when non-empty, restricts the operation to components whose label value matches this identifier.
-	ComponentLabel string
+	// ComponentMatchLabelValue, when non-empty, restricts the operation to components whose
+	// label value matches this value. The label key it is matched against is configured
+	// via DiscoveryConfig.ComponentMatchLabelKey.
+	ComponentMatchLabelValue string
 }
 
 // ResolveOption configures ResolveOptions for a Resolver operation.
@@ -92,10 +94,11 @@ func applyResolveOptions(opts ...ResolveOption) ResolveOptions {
 	return o
 }
 
-// WithComponentLabel restricts the resolution to only the components matching the label. When omitted all components are considered.
-func WithComponentLabel(componentLabel string) ResolveOption {
+// WithComponentMatchLabelValue restricts the resolution to only the components whose label
+// value matches the given value. When omitted all components are considered.
+func WithComponentMatchLabelValue(value string) ResolveOption {
 	return func(o *ResolveOptions) {
-		o.ComponentLabel = componentLabel
+		o.ComponentMatchLabelValue = value
 	}
 }
 
@@ -311,7 +314,7 @@ func (r *resolver) Credentials(ctx context.Context) (*corev1.SecretReference, er
 }
 
 // ListComponentVersions returns the versions of the components available in a Discovery sorted oldest first.
-// By default every component in the discovery is considered. Pass WithComponentLabel to restrict the result to components matching the label.
+// By default every component in the discovery is considered. Pass WithComponentMatchLabelValue to restrict the result to components matching the label.
 func (r *resolver) ListComponentVersions(ctx context.Context, discID string, opts ...ResolveOption) ([]string, error) {
 	discConfig, ok := r.discoveryConfigs[discID]
 	if !ok {
@@ -341,10 +344,10 @@ func (r *resolver) ListComponentVersions(ctx context.Context, discID string, opt
 }
 
 func (r *resolver) componentMatchFunc(discConfig discoveryconfig.DiscoveryConfig, o ResolveOptions) (componentMatchFunc, error) {
-	if o.ComponentLabel == "" {
+	if o.ComponentMatchLabelValue == "" {
 		return nil, nil
 	}
-	raw, err := json.Marshal(o.ComponentLabel)
+	raw, err := json.Marshal(o.ComponentMatchLabelValue)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal component: %w", err)
 	}
@@ -388,7 +391,7 @@ func CompareVersions(a, b string) int {
 
 // AccessURL looks up a single resource from the components in the Discovery.
 // It selects the component by versions, ignoring any leading "v".
-// Pass WithComponentLabel if the version is not enough to uniquely identify a component in the Discovery.
+// Pass WithComponentMatchLabelValue if the version is not enough to uniquely identify a component in the Discovery.
 // By default the resourceIdentifier is matched against the type of the resource.
 // Use the Discoveries ResourceConfig entry to match another attribute.
 // It returns ErrComponentNotFound if no component matches and ErrResourceNotFound if the component has no matching resource.

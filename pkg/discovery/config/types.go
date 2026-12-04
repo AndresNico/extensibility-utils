@@ -36,7 +36,7 @@ type ResourceConfig struct {
 type SelectorConfig struct {
 	// ComponentSelector selects which OCM components the Discovery includes.
 	// If not set the selector will default to match a label of the form
-	// <providerName>.services.open-control-plane.io/componentType: <discoveryID>
+	// <serviceProvider>.services.open-control-plane.io/componentType: <discoveryID>
 	// +kubebuilder:validation:Optional
 	ComponentSelector *ocmv1alpha1.Selector `json:"componentSelector,omitempty"`
 	// ResourceSelector selects which resources within those components the Discovery includes.
@@ -52,8 +52,8 @@ type DiscoveryConfig struct {
 	// They determine which components will be selected from the component graph.
 	// +kubebuilder:validation:Optional
 	SelectorConfig *SelectorConfig `json:"selectorConfig,omitempty"`
-	// ComponentMatchLabelKey is the label key used to match a component by the value passed via WithComponentLabel.
-	// When empty, a default key of the form <providerName>.services.open-control-plane.io/component is used.
+	// ComponentMatchLabelKey is the label key used to match a component by the value passed via WithComponentMatchLabelValue.
+	// When empty, a default key of the form <serviceProvider>.services.open-control-plane.io/component is used.
 	// +kubebuilder:validation:Optional
 	ComponentMatchLabelKey string `json:"componentMatchLabelKey,omitempty"`
 	// ResourceConfig maps a resource identifier to the rule used to match that resource.
