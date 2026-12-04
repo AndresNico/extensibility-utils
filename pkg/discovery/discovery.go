@@ -100,12 +100,11 @@ func WithComponentLabel(componentLabel string) ResolveOption {
 }
 
 type resolver struct {
-	cluster               *clusters.Cluster
-	serviceProvider       string
-	namespace             string
-	discoveryConfigs      map[string]apiv1alpha1.DiscoveryConfig
-	baseComponentName     string
-	defaultComponentLabel string
+	cluster           *clusters.Cluster
+	serviceProvider   string
+	namespace         string
+	discoveryConfigs  map[string]apiv1alpha1.DiscoveryConfig
+	baseComponentName string
 }
 
 // Config holds the configuration for creating a new Resolver.
