@@ -163,10 +163,10 @@ func NewResolver(cfg Config, c *clusters.Cluster) (Resolver, error) {
 
 func validateResolver(cfg Config, c *clusters.Cluster) error {
 	if cfg.Namespace == "" {
-		return fmt.Errorf("Namespace can not be empty")
+		return fmt.Errorf("namespace can not be empty")
 	}
 	if cfg.BaseComponent == "" {
-		return fmt.Errorf("BaseComponent can not be empty")
+		return fmt.Errorf("baseComponent can not be empty")
 	}
 	if c == nil {
 		return fmt.Errorf("cluster can not be nil")
