@@ -1,4 +1,5 @@
-package config
+// +kubebuilder:object:generate=true
+package api
 
 import (
 	ocmv1alpha1 "ocm.software/open-component-model/bindings/go/kubernetes/controller/api/v1alpha1"

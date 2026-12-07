@@ -22,7 +22,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	discoveryconfig "github.com/openmcp-project/extensibility-utils/pkg/discovery/config"
+	discoveryapi "github.com/openmcp-project/extensibility-utils/pkg/discovery/api"
 )
 
 // mustRaw marshals an OCIImage access JSON into a *runtime.Raw for use in test resources.
@@ -465,7 +465,7 @@ func TestDetermineResourceMatchFunc(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		cfg       *discoveryconfig.ResourceConfig
+		cfg       *discoveryapi.ResourceConfig
 		requested string
 		resource  v2.Resource
 		wantMatch bool
@@ -487,57 +487,57 @@ func TestDetermineResourceMatchFunc(t *testing.T) {
 		},
 		{
 			name:      "name cfg matches by name ignoring requested type",
-			cfg:       &discoveryconfig.ResourceConfig{Name: "crossplane-chart"},
+			cfg:       &discoveryapi.ResourceConfig{Name: "crossplane-chart"},
 			requested: "image",
 			resource:  helmResource,
 			wantMatch: true,
 		},
 		{
 			name:      "name cfg rejects other name",
-			cfg:       &discoveryconfig.ResourceConfig{Name: "crossplane-chart"},
+			cfg:       &discoveryapi.ResourceConfig{Name: "crossplane-chart"},
 			requested: "image",
 			resource:  imageResource,
 			wantMatch: false,
 		},
 		{
 			name:      "resourceType cfg matches by type ignoring requested",
-			cfg:       &discoveryconfig.ResourceConfig{ResourceType: "helmChart"},
+			cfg:       &discoveryapi.ResourceConfig{ResourceType: "helmChart"},
 			requested: "chart",
 			resource:  helmResource,
 			wantMatch: true,
 		},
 		{
 			name:      "resourceType cfg rejects other type",
-			cfg:       &discoveryconfig.ResourceConfig{ResourceType: "helmChart"},
+			cfg:       &discoveryapi.ResourceConfig{ResourceType: "helmChart"},
 			requested: "chart",
 			resource:  imageResource,
 			wantMatch: false,
 		},
 		{
 			name:      "label cfg matches by label",
-			cfg:       &discoveryconfig.ResourceConfig{Label: &discoveryconfig.LabelConfig{Key: "env", Value: "production"}},
+			cfg:       &discoveryapi.ResourceConfig{Label: &discoveryapi.LabelConfig{Key: "env", Value: "production"}},
 			resource:  helmResource,
 			wantMatch: true,
 		},
 		{
 			name:      "label cfg rejects resource without label",
-			cfg:       &discoveryconfig.ResourceConfig{Label: &discoveryconfig.LabelConfig{Key: "env", Value: "production"}},
+			cfg:       &discoveryapi.ResourceConfig{Label: &discoveryapi.LabelConfig{Key: "env", Value: "production"}},
 			resource:  imageResource,
 			wantMatch: false,
 		},
 		{
 			name:    "label cfg with empty key errors",
-			cfg:     &discoveryconfig.ResourceConfig{Label: &discoveryconfig.LabelConfig{Key: "", Value: "production"}},
+			cfg:     &discoveryapi.ResourceConfig{Label: &discoveryapi.LabelConfig{Key: "", Value: "production"}},
 			wantErr: true,
 		},
 		{
 			name:    "label cfg with empty value errors",
-			cfg:     &discoveryconfig.ResourceConfig{Label: &discoveryconfig.LabelConfig{Key: "env", Value: ""}},
+			cfg:     &discoveryapi.ResourceConfig{Label: &discoveryapi.LabelConfig{Key: "env", Value: ""}},
 			wantErr: true,
 		},
 		{
 			name:    "empty cfg errors",
-			cfg:     &discoveryconfig.ResourceConfig{},
+			cfg:     &discoveryapi.ResourceConfig{},
 			wantErr: true,
 		},
 	}
@@ -572,7 +572,7 @@ func TestComponentMatchFunc(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		discConfig discoveryconfig.DiscoveryConfig
+		discConfig discoveryapi.DiscoveryConfig
 		component  string
 		target     Component
 		wantNil    bool
@@ -597,14 +597,14 @@ func TestComponentMatchFunc(t *testing.T) {
 		},
 		{
 			name:       "custom label key matches component",
-			discConfig: discoveryconfig.DiscoveryConfig{ComponentMatchLabelKey: "open-control-plane.io/name"},
+			discConfig: discoveryapi.DiscoveryConfig{ComponentMatchLabelKey: "open-control-plane.io/name"},
 			component:  "provider-btp",
 			target:     labelled("open-control-plane.io/name", "provider-btp"),
 			wantMatch:  true,
 		},
 		{
 			name:       "custom label key ignores default key",
-			discConfig: discoveryconfig.DiscoveryConfig{ComponentMatchLabelKey: "open-control-plane.io/name"},
+			discConfig: discoveryapi.DiscoveryConfig{ComponentMatchLabelKey: "open-control-plane.io/name"},
 			component:  "provider-btp",
 			target:     labelled(defaultKey, "provider-btp"),
 			wantMatch:  false,
@@ -819,12 +819,12 @@ func TestResolverAccessURL(t *testing.T) {
 		},
 	)
 
-	cfg := func(dc discoveryconfig.DiscoveryConfig) Config {
+	cfg := func(dc discoveryapi.DiscoveryConfig) Config {
 		return Config{
 			ServiceProvider:  serviceProvider,
 			Namespace:        ns,
 			BaseComponent:    baseCompName,
-			DiscoveryConfigs: map[string]discoveryconfig.DiscoveryConfig{discID: dc},
+			DiscoveryConfigs: map[string]discoveryapi.DiscoveryConfig{discID: dc},
 		}
 	}
 
@@ -839,49 +839,49 @@ func TestResolverAccessURL(t *testing.T) {
 	}{
 		{
 			name:       "resolves resource by type",
-			cfg:        cfg(discoveryconfig.DiscoveryConfig{}),
+			cfg:        cfg(discoveryapi.DiscoveryConfig{}),
 			identifier: TypeImage,
 			version:    "v1.0.0",
 			wantURL:    imageURL,
 		},
 		{
 			name:       "resolves helmChart resource by type",
-			cfg:        cfg(discoveryconfig.DiscoveryConfig{}),
+			cfg:        cfg(discoveryapi.DiscoveryConfig{}),
 			identifier: TypeChart,
 			version:    "v1.0.0",
 			wantURL:    helmChartURL,
 		},
 		{
 			name:       "selects the component matching the requested version",
-			cfg:        cfg(discoveryconfig.DiscoveryConfig{}),
+			cfg:        cfg(discoveryapi.DiscoveryConfig{}),
 			identifier: TypeImage,
 			version:    "v2.0.0",
 			wantURL:    imageURL2,
 		},
 		{
 			name:       "version without leading v still matches",
-			cfg:        cfg(discoveryconfig.DiscoveryConfig{}),
+			cfg:        cfg(discoveryapi.DiscoveryConfig{}),
 			identifier: TypeImage,
 			version:    "1.0.0",
 			wantURL:    imageURL,
 		},
 		{
 			name:       "resource config overrides matching to name",
-			cfg:        cfg(discoveryconfig.DiscoveryConfig{ResourceConfig: map[string]discoveryconfig.ResourceConfig{"image": {Name: "my-image"}}}),
+			cfg:        cfg(discoveryapi.DiscoveryConfig{ResourceConfig: map[string]discoveryapi.ResourceConfig{"image": {Name: "my-image"}}}),
 			identifier: TypeImage,
 			version:    "v1.0.0",
 			wantURL:    imageURL,
 		},
 		{
 			name:       "resource config matches by label",
-			cfg:        cfg(discoveryconfig.DiscoveryConfig{ResourceConfig: map[string]discoveryconfig.ResourceConfig{"image": {Label: &discoveryconfig.LabelConfig{Key: labelKey, Value: labelVal}}}}),
+			cfg:        cfg(discoveryapi.DiscoveryConfig{ResourceConfig: map[string]discoveryapi.ResourceConfig{"image": {Label: &discoveryapi.LabelConfig{Key: labelKey, Value: labelVal}}}}),
 			identifier: TypeImage,
 			version:    "v1.0.0",
 			wantURL:    imageURL,
 		},
 		{
 			name:       "matches component by overridden label key",
-			cfg:        cfg(discoveryconfig.DiscoveryConfig{ComponentMatchLabelKey: componentKey}),
+			cfg:        cfg(discoveryapi.DiscoveryConfig{ComponentMatchLabelKey: componentKey}),
 			identifier: TypeImage,
 			version:    "v1.0.0",
 			opts:       []ResolveOption{WithComponentMatchLabelValue(componentVal)},
@@ -889,14 +889,14 @@ func TestResolverAccessURL(t *testing.T) {
 		},
 		{
 			name:       "unknown version returns ErrComponentNotFound",
-			cfg:        cfg(discoveryconfig.DiscoveryConfig{}),
+			cfg:        cfg(discoveryapi.DiscoveryConfig{}),
 			identifier: TypeImage,
 			version:    "v9.9.9",
 			wantErr:    ErrComponentNotFound,
 		},
 		{
 			name:       "no matching resource returns ErrResourceNotFound",
-			cfg:        cfg(discoveryconfig.DiscoveryConfig{ComponentMatchLabelKey: componentKey}),
+			cfg:        cfg(discoveryapi.DiscoveryConfig{ComponentMatchLabelKey: componentKey}),
 			identifier: TypeChart,
 			version:    "v1.0.0",
 			opts:       []ResolveOption{WithComponentMatchLabelValue("other-component")},
@@ -933,7 +933,7 @@ func TestResolverListComponentVersions(t *testing.T) {
 		ServiceProvider:  serviceProvider,
 		Namespace:        ns,
 		BaseComponent:    baseCompName,
-		DiscoveryConfigs: map[string]discoveryconfig.DiscoveryConfig{discID: {}},
+		DiscoveryConfigs: map[string]discoveryapi.DiscoveryConfig{discID: {}},
 	}
 
 	tests := []struct {
@@ -1041,7 +1041,7 @@ func TestResolverApplyDelete(t *testing.T) {
 		ServiceProvider:  serviceProvider,
 		Namespace:        ns,
 		BaseComponent:    baseCompName,
-		DiscoveryConfigs: map[string]discoveryconfig.DiscoveryConfig{discID: {}},
+		DiscoveryConfigs: map[string]discoveryapi.DiscoveryConfig{discID: {}},
 	}
 
 	r, fakeClient := newResolver(t, cfg, newBaseComponent(t))
